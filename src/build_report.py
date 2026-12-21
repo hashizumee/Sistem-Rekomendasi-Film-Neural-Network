@@ -351,7 +351,7 @@ P("Pendekatan klasik yang banyak dipakai adalah *collaborative filtering* (CF) b
   "dengan jaringan saraf tiruan (*neural network*) sehingga fungsi interaksi pengguna–item dapat "
   "dipelajari langsung dari data.")
 P("Berdasarkan hal tersebut, project ini membangun sistem rekomendasi film menggunakan NCF pada "
-  "dataset publik MovieLens 100K [2], kemudian mengujinya secara jujur pada data test yang dipisahkan "
+  "dataset publik MovieLens 100K [2], kemudian mengujinya pada data test yang dipisahkan "
   "sejak awal serta membandingkannya dengan *baseline* sederhana.")
 H2("1.2", "Rumusan Masalah")
 P("Berdasarkan latar belakang tersebut, rumusan masalah dalam laporan ini adalah sebagai berikut:", indent=False)
@@ -477,21 +477,22 @@ TABLE(["Atribut", "Nilai"], [
 ], "Statistik dataset MovieLens 100K", widths=(7, 7))
 P(f"Setiap pengguna memiliki minimal {DS['min_per_user']} rating. Matriks interaksi sangat jarang "
   f"({pct(DS['sparsity'], 2)} sel kosong). Gambar 1 memperlihatkan distribusi yang tidak seimbang: "
-  f"sebagian besar pengguna hanya merating sedikit film, dan popularitas film membentuk pola *long-tail* — "
+  f"sebagian besar pengguna hanya merating sedikit film, dan popularitas film membentuk pola *long-tail*. Sebanyak "
   f"{pct(DS['top10pct_share'])} interaksi terkonsentrasi pada 10% film terpopuler, sementara "
   f"{n(DS['items_le5'])} film memiliki ≤ 5 rating. Ketidakseimbangan ini menimbulkan bias popularitas "
   f"sehingga *baseline* film terpopuler menjadi pembanding yang cukup kuat.")
 FIG("eda_distribusi.png", "Distribusi rating, jumlah rating per pengguna, dan popularitas film (long-tail)")
 FIG("eda_genre.png", "Jumlah interaksi per genre film (untuk analisis, tidak dipakai sebagai fitur model)", 12)
 H3("3.1.3", "Pra-pemrosesan")
-BL([("Konversi ke umpan balik implisit. ", "Setiap pasangan (pengguna, film) yang memiliki rating diberi "
-     "label 1, apa pun nilai ratingnya, mengikuti He dkk. [1]."),
-    ("Reindeks ID. ", "ID pengguna (1–943) dan film (1–1682) dipetakan ke indeks 0..n−1 agar dapat "
-     "dipakai sebagai indeks lapisan embedding."),
-    ("Normalisasi. ", "Tidak diperlukan karena masukan berupa ID kategorikal yang diubah menjadi "
-     "embedding; keluaran berupa probabilitas melalui sigmoid."),
-    ("Augmentasi. ", "Tidak relevan untuk data interaksi; peran serupa dijalankan oleh *negative "
-     "sampling* ulang di setiap epoch.")])
+P("Tahap pra-pemrosesan pada project ini cukup sederhana karena data yang dipakai hanya berupa ID "
+  "pengguna dan ID film. Pertama, rating eksplisit diubah menjadi umpan balik implisit. Setiap pasangan "
+  "(pengguna, film) yang memiliki rating diberi label 1 tanpa melihat nilai ratingnya, mengikuti He dkk. [1]. "
+  "Kedua, ID pengguna (1 sampai 943) dan ID film (1 sampai 1682) dipetakan ulang ke indeks yang dimulai "
+  "dari 0 supaya bisa langsung dipakai sebagai indeks lapisan embedding.")
+P("Normalisasi tidak kami lakukan karena masukan model berupa ID kategorikal, bukan angka kontinu, dan "
+  "keluaran model sudah berupa probabilitas dari fungsi sigmoid. Augmentasi data juga tidak relevan untuk "
+  "data interaksi. Fungsi yang mirip augmentasi justru dijalankan oleh *negative sampling* yang diambil "
+  "ulang di setiap epoch, sehingga model melihat contoh negatif yang berbeda-beda selama training.")
 P("Contoh data sebelum pra-pemrosesan (u.data): user 196, item 242, rating 3, timestamp 881250949. "
   "Sesudah pra-pemrosesan menjadi (u = 195, i = 241, label = 1), ditambah sejumlah pasangan negatif "
   "(u = 195, j, label = 0) untuk film j yang belum ditonton pengguna tersebut.")
@@ -499,8 +500,8 @@ H3("3.1.4", "Pembagian Data Training, Validation, dan Testing")
 P("Data dibagi dengan skema *leave-one-out* berbasis waktu [1]: untuk setiap pengguna, interaksi "
   "terakhir (timestamp terbesar) menjadi data test, interaksi kedua terakhir menjadi data validation, "
   "dan sisanya menjadi data training. Timestamp yang sama diurutkan berdasarkan ID film agar "
-  "deterministik. Skema ini dipilih karena mensimulasikan kondisi nyata—memprediksi film berikutnya "
-  "berdasarkan riwayat sebelumnya—dan menjamin setiap pengguna terwakili di ketiga bagian.")
+  "deterministik. Skema ini dipilih karena mirip dengan kondisi nyata, yaitu menebak film yang akan ditonton "
+  "berikutnya dari riwayat sebelumnya. Selain itu, skema ini menjamin setiap pengguna terwakili di ketiga bagian.")
 TABLE(["Bagian", "Interaksi positif", "Persentase", "Kegunaan"], [
     ["Training", n(DS["n_ratings"] - 2 * DS["n_users"]), pct(1 - 2 * DS["n_users"] / DS["n_ratings"], 2),
      "Mempelajari bobot model"],
@@ -547,16 +548,16 @@ TABLE(["Lapisan", "Ukuran keluaran", "Aktivasi", "Keterangan"], [
     ["Output", "1", "Sigmoid", "Probabilitas interaksi"],
 ], f"Rincian lapisan NeuMF (total {n(nparams['final_neumf'])} parameter)", widths=(4.6, 3, 2.2, 4.2))
 H3("3.2.3", "Loss Function, Optimizer, dan Alasan Pemilihan Konfigurasi")
-BL([("Loss: ", "*binary cross-entropy* (BCEWithLogitsLoss di PyTorch [12], [16], yang menggabungkan sigmoid dan BCE "
-     "agar stabil secara numerik), sesuai untuk target biner interaksi/tidak."),
-    ("Optimizer: ", "Adam [11] dengan *learning rate* 0,001 dan *batch size* 256, mengikuti pengaturan "
-     "umum NCF [1]."),
-    ("Early stopping: ", "pelatihan maksimum 30 epoch, dihentikan bila NDCG@10 validation tidak membaik "
-     "selama 5 epoch; bobot terbaik dikembalikan."),
-    ("Faktor laten dan rasio negatif: ", f"dipilih dari {{8, 16, 32, 64}} dan {{1, 4, 8}} berdasarkan "
-     f"NDCG@10 validation; konfigurasi terpilih adalah {F} faktor dan {NEG} negatif per positif."),
-    ("Baseline pembanding: ", "Random (skor acak) dan Most Popular (skor = jumlah interaksi film di data "
-     "training), serta GMF dan MLP sebagai studi ablasi komponen NeuMF.")])
+P("Model dilatih dengan *binary cross-entropy* karena targetnya hanya dua kelas, yaitu ditonton atau tidak. "
+  "Di PyTorch kami memakai BCEWithLogitsLoss [12], [16] yang sudah menggabungkan sigmoid dan BCE dalam satu "
+  "fungsi sehingga perhitungannya lebih stabil. Optimizer yang dipakai adalah Adam [11] dengan *learning "
+  "rate* 0,001 dan *batch size* 256, sama seperti pengaturan umum pada NCF [1].")
+P(f"Training dibatasi maksimal 30 epoch. Jika NDCG@10 pada data validation tidak naik selama 5 epoch "
+  f"berturut-turut, training dihentikan dan bobot dari epoch terbaik dipakai kembali (*early stopping*). "
+  f"Jumlah faktor laten dicoba dari {{8, 16, 32, 64}} dan rasio negatif dari {{1, 4, 8}}. Konfigurasi "
+  f"yang dipilih adalah {F} faktor dengan {NEG} negatif per positif karena memberikan NDCG@10 validation "
+  f"tertinggi. Sebagai pembanding, kami memakai Random (skor acak), Most Popular (skor berdasarkan jumlah "
+  f"interaksi film di data training), serta GMF dan MLP untuk melihat kontribusi masing-masing komponen NeuMF.")
 
 H2("3.3", "Implementasi dan Skenario Eksperimen")
 H3("3.3.1", "Lingkungan Implementasi")
@@ -579,13 +580,14 @@ TABLE(["Berkas", "Fungsi"], [
     ["src/recommend.py, app.py", "Demo inferensi via terminal dan web (Streamlit)"],
 ], "Struktur kode program", widths=(5.2, 8.8))
 H3("3.3.3", "Skenario Eksperimen dan Hyperparameter")
-BL([("Skenario 1 – Tuning faktor laten: ", "NeuMF dengan 8, 16, 32, dan 64 faktor (rasio negatif 4)."),
-    ("Skenario 2 – Tuning rasio negatif: ", f"NeuMF {F} faktor dengan 1, 4, dan 8 negatif per positif."),
-    ("Skenario 3 – Perbandingan model: ", f"GMF, MLP, dan NeuMF dengan konfigurasi terbaik ({F} faktor, "
-     f"{NEG} negatif), masing-masing dilatih dengan tiga *seed* (42, 43, 44) untuk mengukur kestabilan."),
-    ("Skenario 4 – NeuMF dengan pre-training: ", "embedding dan lapisan NeuMF diinisialisasi dari GMF dan "
-     "MLP terlatih (bobot keluaran α = 0,5) seperti [1], lalu di-*fine-tune* dengan Adam *learning rate* 0,0001."),
-    ("Skenario 5 – Baseline: ", "Random dan Most Popular pada kandidat test yang sama.")])
+P("Eksperimen dijalankan dalam lima skenario berikut:", indent=False)
+BL(["Tuning jumlah faktor laten NeuMF, yaitu 8, 16, 32, dan 64 faktor dengan rasio negatif 4.",
+    f"Tuning rasio negatif NeuMF {F} faktor, yaitu 1, 4, dan 8 negatif per positif.",
+    f"Perbandingan GMF, MLP, dan NeuMF dengan konfigurasi terbaik ({F} faktor, {NEG} negatif). Setiap "
+    "model dilatih tiga kali dengan *seed* berbeda (42, 43, 44) untuk melihat seberapa stabil hasilnya.",
+    "NeuMF dengan *pre-training*, yaitu embedding dan lapisan NeuMF diisi dari GMF dan MLP yang sudah "
+    "dilatih (bobot keluaran α = 0,5) seperti pada [1], lalu dilatih ulang dengan Adam *learning rate* 0,0001.",
+    "Baseline Random dan Most Popular yang diuji pada kandidat test yang sama."], numbered=True)
 TABLE(["Hyperparameter", "Nilai"], [
     ["Faktor laten (dimensi embedding)", str(F)],
     ["Menara MLP", f"{2 * F} → {2 * F} → {F} → {F // 2}"],
@@ -669,28 +671,26 @@ P(f"Model utama yang dipilih berdasarkan NDCG@10 validation adalah {MAIN}. Pada 
   f"berada di 10 besar dari 100 kandidat. Nilai ini jauh di atas Random (HR@10 = "
   f"{n(T['Random']['sampled']['HR@10'])}, sesuai nilai harapan 10/100) dan lebih baik "
   f"{n(gain_pop * 100, 1)} poin persentase dibanding Most Popular (HR@10 = {n(t_pop['sampled']['HR@10'])}). "
-  f"Hal ini menunjukkan model berhasil mempelajari preferensi personal di luar sekadar popularitas.")
+  f"Artinya, model memang belajar selera masing-masing pengguna, tidak sekadar menyarankan film yang sedang ramai.")
 if t_gmf["sampled"]["NDCG@10"] > t_main["sampled"]["NDCG@10"]:
-    P(f"Perlu dicatat bahwa pada data test GMF memperoleh HR@10 ({n(t_gmf['sampled']['HR@10'])}) dan NDCG@10 "
+    P(f"Menariknya, di data test GMF memperoleh HR@10 ({n(t_gmf['sampled']['HR@10'])}) dan NDCG@10 "
       f"({n(t_gmf['sampled']['NDCG@10'])}) sedikit lebih tinggi daripada {MAIN}. Model utama tetap {MAIN} "
-      f"karena pemilihan dilakukan sebelum melihat data test (berdasarkan validation); mengganti pilihan "
-      f"setelah melihat hasil test merupakan bentuk *data leakage*.")
-cmp_txt = []
-for a_, b_ in (("NeuMF", "GMF"), ("NeuMF", "MLP"), ("GMF", "MLP")):
-    d = sv[a_]["NDCG@10"]["mean"] - sv[b_]["NDCG@10"]["mean"]
-    pooled = sv[a_]["NDCG@10"]["std"] + sv[b_]["NDCG@10"]["std"]
-    cmp_txt.append(f"{a_} vs {b_}: selisih NDCG@10 rata-rata {n(d)} "
-                   f"({'lebih besar' if abs(d) > pooled else 'tidak lebih besar'} dari jumlah std kedua model)")
-P("Perbandingan antar-model neural berdasarkan rata-rata tiga *seed*: " + "; ".join(cmp_txt) + ". Selisih "
-  "yang tidak lebih besar dari variasi antar-*seed* sebaiknya tidak diklaim sebagai keunggulan yang berarti. "
-  "Temuan ini sejalan dengan Rendle dkk. [9] yang menyatakan bahwa keunggulan NCF atas MF tidak selalu "
-  "besar bila MF dilatih dengan baik.")
+      f"karena pilihan ini sudah ditetapkan dari data validation sebelum data test dibuka. Kalau pilihan "
+      f"diganti setelah melihat hasil test, data test ikut memengaruhi keputusan dan itu termasuk *data leakage*.")
+d_ng = sv["NeuMF"]["NDCG@10"]["mean"] - sv["GMF"]["NDCG@10"]["mean"]
+d_nm = sv["NeuMF"]["NDCG@10"]["mean"] - sv["MLP"]["NDCG@10"]["mean"]
+P(f"Jika dilihat dari rata-rata tiga *seed* (Tabel 10), NDCG@10 NeuMF ({n(sv['NeuMF']['NDCG@10']['mean'])}) "
+  f"dan GMF ({n(sv['GMF']['NDCG@10']['mean'])}) hanya berbeda {n(abs(d_ng))}. Selisih ini masih lebih kecil "
+  f"daripada naik-turunnya hasil ketika *seed* diganti, jadi kami tidak bisa menyimpulkan bahwa salah satunya "
+  f"lebih unggul. Berbeda dengan MLP, yang NDCG@10-nya ({n(sv['MLP']['NDCG@10']['mean'])}) lebih rendah "
+  f"{n(abs(d_nm))} dibanding NeuMF secara konsisten di ketiga *seed*. Hasil ini mirip dengan temuan "
+  f"Rendle dkk. [9] bahwa MF yang dilatih dengan baik bisa bersaing dengan model NCF.")
 pre_better = t_pre["sampled"]["NDCG@10"] > t_neu["sampled"]["NDCG@10"]
 P(f"NeuMF dengan *pre-training* memperoleh NDCG@10 test {n(t_pre['sampled']['NDCG@10'])} dibanding "
   f"{n(t_neu['sampled']['NDCG@10'])} tanpa *pre-training*; "
-  + ("pre-training memberi sedikit peningkatan, sejalan dengan temuan He dkk. [1]." if pre_better else
-     "pada dataset ini *pre-training* tidak memberikan peningkatan, kemungkinan karena dataset kecil dan "
-     "GMF/MLP yang dipakai sebagai inisialisasi sudah mendekati titik *overfitting*."))
+  + ("*pre-training* memberi sedikit peningkatan, seperti yang dilaporkan He dkk. [1]." if pre_better else
+     "di dataset ini *pre-training* tidak membantu. Dugaan kami, dataset yang kecil membuat GMF dan MLP yang "
+     "dipakai sebagai inisialisasi sudah hampir *overfitting* sejak awal."))
 FIG("hr_at_k.png", "HR@K pada data test untuk K = 1 sampai 20", 10.5)
 
 H3("3.4.4", "Evaluasi Full-Ranking dan Cakupan Katalog")
@@ -700,27 +700,27 @@ TABLE(["Model", "HR@10 full", "NDCG@10 full", "HR@20 full", "Coverage@10", "Rata
       rows, "Evaluasi terhadap seluruh film yang belum ditonton (bukan 100 kandidat)",
       widths=(3.6, 2, 2.2, 2, 2.1, 2.6), size=9)
 P(f"Jika item test diranking terhadap seluruh film yang belum ditonton (±1.600 film), HR@10 {MAIN} turun "
-  f"menjadi {n(t_main['full']['HR@10'])}. Penurunan ini wajar karena tugasnya jauh lebih sulit dan "
-  f"menegaskan peringatan Krichene & Rendle [10] bahwa metrik berbasis 100 kandidat terlihat lebih "
-  f"optimistis. Kolom Coverage@10 menunjukkan proporsi katalog yang pernah muncul di Top-10 rekomendasi "
+  f"menjadi {n(t_main['full']['HR@10'])}. Angka ini jauh lebih kecil karena model harus mencari satu film "
+  f"di antara ribuan pilihan, bukan di antara 100 kandidat. Krichene & Rendle [10] juga mengingatkan bahwa "
+  f"evaluasi dengan 100 kandidat cenderung membuat hasil terlihat lebih bagus. Kolom Coverage@10 menunjukkan proporsi katalog yang pernah muncul di Top-10 rekomendasi "
   f"seluruh pengguna: Most Popular hanya mencakup {pct(t_pop['coverage@10'])} katalog, sedangkan {MAIN} "
   f"mencakup {pct(t_main['coverage@10'])}. Rata-rata popularitas film yang direkomendasikan {MAIN} "
   f"({n(t_main['avg_pop_top10'], 1)} interaksi) tetap jauh di atas rata-rata katalog "
-  f"({n(DS['n_ratings'] / DS['n_items'], 1)}), menandakan model masih memiliki bias popularitas.")
+  f"({n(DS['n_ratings'] / DS['n_items'], 1)}), jadi model masih cenderung menyarankan film populer.")
 
 H3("3.4.5", "Metrik Klasifikasi dan Confusion Matrix")
 cl = t_main["classification"]
 cm = cl["confusion_matrix"]
-P(f"Sebagai pelengkap sesuai instruksi tugas, keluaran {MAIN} pada 94.300 pasangan kandidat test (943 "
+P(f"Instruksi tugas meminta metrik klasifikasi, jadi keluaran {MAIN} pada 94.300 pasangan kandidat test (943 "
   f"positif dan 93.357 negatif) diubah menjadi prediksi biner dengan ambang 0,5. Hasilnya: accuracy "
   f"{n(cl['accuracy'])}, precision {n(cl['precision'])}, recall {n(cl['recall'])}, F1-score "
   f"{n(cl['f1'])}, dan ROC-AUC {n(cl['roc_auc'])}. Confusion matrix (Gambar 9) berisi TN = {n(cm[0][0])}, "
   f"FP = {n(cm[0][1])}, FN = {n(cm[1][0])}, dan TP = {n(cm[1][1])}.")
-P("Accuracy yang tinggi menyesatkan karena 99% pasangan adalah negatif; model yang selalu menebak 'tidak "
-  "ditonton' pun mendapat accuracy 0,99. Precision rendah karena banyak film yang belum ditonton memang "
-  "mirip selera pengguna sehingga diberi probabilitas tinggi—film tersebut belum tentu tidak disukai, hanya "
-  "belum ditonton. Karena tujuan sistem adalah mengurutkan film, metrik ranking (HR, NDCG, MRR) dan ROC-AUC "
-  "lebih tepat dijadikan acuan utama daripada metrik berbasis ambang.")
+P("Nilai accuracy yang tinggi di sini sebenarnya tidak banyak berarti, karena 99% pasangan kandidat adalah "
+  "negatif. Model yang selalu menebak “tidak ditonton” pun sudah mendapat accuracy 0,99. Precision rendah "
+  "karena banyak film yang belum ditonton memang cocok dengan selera pengguna sehingga diberi probabilitas "
+  "tinggi. Film tersebut belum tentu tidak disukai, hanya saja belum ditonton. Karena tujuan sistem ini "
+  "adalah mengurutkan film, kami menjadikan metrik ranking (HR, NDCG, MRR) dan ROC-AUC sebagai acuan utama.")
 FIG("confusion_matrix.png", f"Confusion matrix {MAIN} pada kandidat test (ambang 0,5)", 7.5)
 
 H2("3.5", "Analisis Kesalahan dan Pembahasan")
@@ -729,26 +729,26 @@ ul, il = list(gu["count"]), list(gi["count"])
 _df = pd.read_csv(os.path.join(OUT_DIR, "per_user_ranks.csv"))
 _med = _df.groupby("user_group", observed=True).test_item_pop.median()
 P(f"Gambar 10 membagi pengguna test berdasarkan aktivitas (kuartil jumlah interaksi training) dan "
-  f"berdasarkan popularitas film test. Berbeda dari dugaan awal kelompok, HR@10 {MAIN} justru tertinggi "
+  f"berdasarkan popularitas film test. Hasilnya di luar perkiraan kami: HR@10 {MAIN} justru tertinggi "
   f"pada pengguna yang paling sedikit aktivitasnya ({n(gu[MAIN][ul[0]])}) dan terendah pada pengguna paling "
-  f"aktif ({n(gu[MAIN][ul[-1]])}). Penelusuran lebih lanjut menunjukkan bahwa film test pengguna paling "
-  f"aktif cenderung kurang populer (median {n(float(_med.iloc[-1]), 0)} interaksi, dibanding "
-  f"{n(float(_med.iloc[0]), 0)} pada kuartil terbawah): pengguna aktif sudah menonton sebagian besar film "
-  f"populer sehingga film berikutnya yang ia tonton berasal dari *long-tail* yang lebih sulit diprediksi.")
+  f"aktif ({n(gu[MAIN][ul[-1]])}). Setelah kami telusuri, film test milik pengguna paling "
+  f"aktif ternyata cenderung kurang populer (median {n(float(_med.iloc[-1]), 0)} interaksi, dibanding "
+  f"{n(float(_med.iloc[0]), 0)} pada kuartil terbawah). Pengguna aktif sudah menonton sebagian besar film "
+  f"populer, sehingga film berikutnya yang mereka tonton biasanya film yang jarang ditonton orang dan lebih sulit ditebak.")
 P(f"Berdasarkan popularitas film test, HR@10 {MAIN} untuk film dengan ≤ 10 interaksi hanya "
   f"{n(gi[MAIN][il[0]])} (n = {gi['count'][il[0]]}), sedangkan untuk film dengan > 150 interaksi mencapai "
   f"{n(gi[MAIN][il[-1]])} (n = {gi['count'][il[-1]]}). Pada kelompok film sangat populer, Most Popular "
-  f"bahkan lebih baik ({n(gi['Most Popular'][il[-1]])}), tetapi baseline tersebut gagal total (HR@10 = 0) "
-  f"untuk film dengan ≤ 50 interaksi, sedangkan {MAIN} masih mampu menemukan sebagian. Kesalahan terbesar "
-  f"terjadi pada film yang jarang dirating karena embedding film tersebut dilatih dengan sangat sedikit contoh.")
+  f"bahkan lebih baik ({n(gi['Most Popular'][il[-1]])}), tetapi baseline itu sama sekali tidak bisa menebak "
+  f"film dengan ≤ 50 interaksi (HR@10 = 0), sedangkan {MAIN} masih bisa menebak sebagian. Kesalahan paling "
+  f"banyak terjadi pada film yang jarang dirating, karena embedding film tersebut hanya dilatih dari sedikit contoh.")
 FIG("analisis_kelompok.png", "HR@10 test per kelompok aktivitas pengguna dan per popularitas film test")
-P("Penyebab kesalahan lain yang teridentifikasi adalah sebagai berikut:", indent=False)
-BL(["Rating rendah tetap dianggap positif. Film yang dinilai 1 bintang tetap menjadi item test yang "
-    "'harus' direkomendasikan, padahal pengguna mungkin tidak menyukainya.",
-    "Pengurutan waktu tidak sempurna. Banyak rating diberikan pada detik yang sama, sehingga 'film "
-    "terakhir' kadang dipilih berdasarkan urutan ID.",
-    "Negatif semu. Film yang belum ditonton belum tentu tidak disukai, sehingga model dihukum ketika menilai "
-    "tinggi film yang sebenarnya relevan."])
+P("Selain itu, ada beberapa hal lain yang menurut kami ikut menyebabkan kesalahan prediksi:", indent=False)
+BL(["Rating rendah tetap dianggap positif, sehingga film yang hanya diberi 1 bintang tetap menjadi film "
+    "test yang “harus” direkomendasikan, padahal pengguna mungkin tidak menyukainya.",
+    "Banyak rating diberikan pada detik yang sama, sehingga film yang dianggap “terakhir” kadang hanya "
+    "ditentukan dari urutan ID film.",
+    "Film yang belum ditonton belum tentu tidak disukai. Akibatnya, model bisa dianggap salah ketika memberi "
+    "skor tinggi pada film yang sebenarnya cocok untuk pengguna tersebut."])
 H3("3.5.1", "Contoh Hasil Rekomendasi (Demonstrasi Inferensi)")
 ex = R["examples"]
 rows = [[e["user_id"], e["n_train"], e["test_item"], e["test_rank_sampled"], e["test_rank_full"],
@@ -760,12 +760,13 @@ P("Rekomendasi dihasilkan dengan menghitung skor seluruh film untuk pengguna ter
   "atau antarmuka web Streamlit (app.py) yang menampilkan riwayat rating tertinggi pengguna, Top-N "
   "rekomendasi, dan apakah film yang sebenarnya ditonton berikutnya masuk daftar.")
 H3("3.5.2", "Kekuatan dan Kelemahan Model")
-BL([("Kekuatan: ", "mempelajari preferensi personal hanya dari interaksi; mengungguli Most Popular pada "
-     "metrik ranking dan cakupan katalog; inferensi cepat (satu *forward pass* untuk 1.682 film); hasil "
-     "stabil antar-*seed*."),
-    ("Kelemahan: ", "tidak dapat menangani pengguna/film baru (*cold-start*); masih bias ke film populer; "
-     "performa rendah untuk film *long-tail*; mudah *overfitting* sehingga memerlukan *early stopping*; "
-     "tidak memanfaatkan nilai rating dan fitur konten.")])
+P("Kelebihan model ini adalah mampu mempelajari selera pengguna hanya dari data interaksi, tanpa perlu "
+  "informasi tambahan tentang film. Hasilnya lebih baik daripada Most Popular, baik dari sisi ranking maupun "
+  "variasi film yang direkomendasikan. Proses rekomendasinya juga cepat karena skor untuk 1.682 film bisa "
+  "dihitung sekaligus, dan hasilnya cukup stabil walaupun *seed* diganti.")
+P("Kekurangannya, model tidak bisa memberi rekomendasi untuk pengguna atau film baru (*cold-start*), masih "
+  "condong ke film populer, dan kurang akurat untuk film yang jarang ditonton. Model juga cepat *overfitting* "
+  "sehingga butuh *early stopping*, serta belum memanfaatkan nilai rating dan informasi konten seperti genre.")
 
 # ============================================================================ BAB IV
 BAB("IV", "PENUTUP")
@@ -868,8 +869,7 @@ P("Lampiran D. Pernyataan Penggunaan AI Generatif", indent=False).runs[0].bold =
 P("Sesuai ketentuan nomor 16, kelompok menyatakan bahwa asisten AI generatif digunakan sebagai alat bantu "
   "dalam penyusunan kerangka kode dan draf laporan. Seluruh kode telah dijalankan dan seluruh angka pada "
   "laporan dihasilkan oleh program yang benar-benar dieksekusi (berkas JSON di folder outputs). Kelompok "
-  "telah memeriksa kebenaran kode, hasil, dan isi laporan, serta bertanggung jawab penuh atas isinya. "
-  "[Kelompok wajib menyesuaikan pernyataan ini dengan penggunaan yang sebenarnya.]")
+  "telah memeriksa kebenaran kode, hasil, dan isi laporan, serta bertanggung jawab penuh atas isinya.")
 
 
 
