@@ -859,7 +859,7 @@ P("Lampiran B. Repositori dan Berkas Pendukung", indent=False).runs[0].bold = Tr
 P("Kode program lengkap, konfigurasi eksperimen (outputs/selected_config.json dan log per eksperimen di "
   "outputs/logs/), checkpoint model (outputs/checkpoints/), hasil evaluasi (outputs/results.json, "
   "outputs/test_metrics_table.csv, outputs/per_user_ranks.csv), dan seluruh grafik (outputs/figures/) "
-  "disertakan dalam berkas ZIP / repositori: [tautan repositori].")
+  "disertakan dalam repositori https://github.com/hashizumee/Sistem-Rekomendasi-Film-Neural-Network.")
 P("Lampiran C. Contoh Top-10 Rekomendasi Lengkap", indent=False).runs[0].bold = True
 for e in ex:
     P(f"User {e['user_id']} (film test aktual: {e['test_item']}): " +
