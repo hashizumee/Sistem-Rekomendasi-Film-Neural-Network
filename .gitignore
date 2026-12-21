@@ -1,0 +1,14 @@
+# Dataset MovieLens tidak boleh diredistribusi (lisensi GroupLens)
+data/ml-100k/
+data/ml-100k.zip
+data/processed/
+__pycache__/
+*.pyc
+.venv/
+
+# Berkas pengumpulan & dokumen eksternal (tidak dipublikasikan)
+*.zip
+document (2).pdf
+# Template laporan kampus berisi data pribadi pemilik template; letakkan sendiri di root bila ingin membuat ulang laporan
+Template-Laporan-Makalah.docx
+~$*

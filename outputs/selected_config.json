@@ -1,0 +1,17 @@
+{
+  "best_factors": 16,
+  "best_num_neg": 8,
+  "final_config": {
+    "epochs": 30,
+    "patience": 5,
+    "lr": 0.001,
+    "batch_size": 256,
+    "factors": 16,
+    "num_neg": 8
+  },
+  "seeds": [
+    42,
+    43,
+    44
+  ]
+}
